@@ -99,6 +99,12 @@ func body(t *testing.T, response *http.Response) string {
 	return string(content)
 }
 
+// backendHandler is the server of a test's proxy socket. Its response states what the proxy sent it.
+var backendHandler = http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+	responseWriter.Header().Set("Content-Type", "text/plain")
+	io.WriteString(responseWriter, request.Method+" "+request.Host+" "+request.URL.RequestURI()+" "+request.Header.Get("X-Forwarded-Proto"))
+})
+
 func requireHeaders(t *testing.T, headers map[string]string, response *http.Response) {
 	t.Helper()
 	for headerName, value := range headers {
@@ -307,10 +313,7 @@ func TestAProxiedNameReachesTheUnixSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend := &http.Server{Handler: http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
-		responseWriter.Header().Set("Content-Type", "text/plain")
-		io.WriteString(responseWriter, request.Method+" "+request.Host+" "+request.URL.RequestURI()+" "+request.Header.Get("X-Forwarded-Proto"))
-	})}
+	backend := &http.Server{Handler: backendHandler}
 	go backend.Serve(listener)
 	served.proxy = proxyTo(socket)
 	response := responseOf(served, http.MethodGet, "https://mta-sts.example.org/.well-known/mta-sts.txt?a=b", nil)
