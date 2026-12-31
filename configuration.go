@@ -15,7 +15,7 @@ type configuration struct {
 	HTTPSListen         string            `json:"https_listen"`
 	SiteDirectory       string            `json:"site_directory"`
 	ProxySocket         *string           `json:"proxy_socket"`
-	Certificates        string            `json:"certificates"`
+	StateFile           string            `json:"state_file"`
 	ACMEDirectory       string            `json:"acme_directory"`
 	ImmutableExtensions []string          `json:"immutable_extensions"`
 	Headers             map[string]string `json:"headers"`
@@ -41,7 +41,7 @@ func readConfiguration(path string) (*configuration, error) {
 		{"http_listen", stated.HTTPListen},
 		{"https_listen", stated.HTTPSListen},
 		{"site_directory", stated.SiteDirectory},
-		{"certificates", stated.Certificates},
+		{"state_file", stated.StateFile},
 		{"acme_directory", stated.ACMEDirectory},
 	} {
 		if required.value == "" {
