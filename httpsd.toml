@@ -3,7 +3,7 @@
 http_listen = "fd/3"
 https_listen = "fd/4"
 site_directory = "/usr/share/site"
-proxy_socket = "/run/caddy-backends/mta-sts"
+proxy_socket = "/run/httpsd-backends/mta-sts"
 state_file = "/var/lib/httpsd/certificates.json"
 acme_directory = "https://acme-v02.api.letsencrypt.org/directory"
 immutable_extensions = [".webp", ".css", ".js"]
