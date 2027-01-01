@@ -13,11 +13,13 @@ import (
 	"time"
 )
 
-// TestTheSitesRespondAsCaddyDoes runs where CADDY names a Caddy binary and CADDYFILE names the Caddyfile of the image.
+// TestTheSitesRespondAsCaddyDoes runs where CADDY names a Caddy binary. testdata/Caddyfile states this server's
+// sites as a Caddy configuration.
 func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
-	binary, caddyfile := os.Getenv("CADDY"), os.Getenv("CADDYFILE")
-	if binary == "" || caddyfile == "" {
-		t.Skip("The comparison needs CADDY and CADDYFILE.")
+	const caddyfile = "testdata/Caddyfile"
+	binary := os.Getenv("CADDY")
+	if binary == "" {
+		t.Skip("The comparison needs CADDY.")
 	}
 	served := newSites(t)
 	socket := filepath.Join(t.TempDir(), "backend")

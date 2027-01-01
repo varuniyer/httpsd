@@ -12,13 +12,13 @@ configuration_test.go requires each key's value from a file, an absent proxy soc
 
 ## The comparison with Caddy
 
-`TestTheSitesRespondAsCaddyDoes` runs where the environment names a Caddy binary and a Caddyfile:
+`TestTheSitesRespondAsCaddyDoes` runs where the environment names a Caddy binary:
 
 ```
-CADDY=/path/to/caddy CADDYFILE=/path/to/sealed-Go-Linux/caddy/Caddyfile go test -run TestTheSitesRespondAsCaddyDoes
+CADDY=/path/to/caddy go test -run TestTheSitesRespondAsCaddyDoes
 ```
 
-The Caddyfile is the one of [sealed-Go-Linux](https://github.com/varuniyer/sealed-Go-Linux), whose sites this server reproduces. The test starts Caddy with that file's sites over HTTP on loopback and sends 201 requests to both servers. Each pair of responses must share the status, the body, and 16 header lines, apart from the validators and the `Cache-Control` line of a 404 response. The message of the commit that added the test names the requests that stay out of the comparison.
+[`testdata/Caddyfile`](../testdata/Caddyfile) states this server's sites as a Caddy configuration. The test starts Caddy with that file's sites over HTTP on loopback and sends 201 requests to both servers. Each pair of responses must share the status, the body, and 16 header lines, apart from the validators and the `Cache-Control` line of a 404 response. The message of the commit that added the test names the requests that stay out of the comparison.
 
 ## A public machine
 
