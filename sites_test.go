@@ -422,3 +422,51 @@ func TestAListeningSocketIsATCPAddressOrAnInheritedDescriptor(t *testing.T) {
 		t.Errorf("The inherited listener has the address %s.", taken.Addr())
 	}
 }
+
+func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
+	served := newSites(t)
+	// The file exceeds what the two sockets of a loopback connection buffer, so the server's writes wait for the client.
+	const size, timeout = 32 << 20, time.Second
+	file, err := served.siteDirectory.Create("large.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(size); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	server := httptest.NewUnstartedServer(nil)
+	server.Config = newServer(served)
+	server.Config.WriteTimeout = timeout
+	server.Start()
+	defer server.Close()
+	received := func(stall, pause time.Duration) int64 {
+		request, err := http.NewRequest(http.MethodGet, server.URL+"/large.bin", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Host = "example.org"
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		time.Sleep(stall)
+		var total int64
+		for {
+			time.Sleep(pause)
+			count, err := io.CopyN(io.Discard, response.Body, 1<<20)
+			total += count
+			if err != nil {
+				return total
+			}
+		}
+	}
+	// The 32 pauses together outlast three timeouts.
+	if total := received(0, timeout/10); total != size {
+		t.Errorf("A client that kept reading received %d bytes of %d.", total, size)
+	}
+	if total := received(3*timeout, 0); total == size {
+		t.Error("A client that read nothing for three times the timeout received the whole file.")
+	}
+}

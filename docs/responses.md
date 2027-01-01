@@ -1,6 +1,6 @@
 # Responses
 
-httpsd chooses a response by the name of the request's Host header, which it compares in lowercase and without a port. It speaks HTTP/1.1 alone, and a TLS client that offers only HTTP/2 fails its handshake. A client has 10 seconds for a request's header of at most 16 KiB, 30 seconds for the whole request, and two minutes for the response and between two requests.
+httpsd chooses a response by the name of the request's Host header, which it compares in lowercase and without a port. It speaks HTTP/1.1 alone, and a TLS client that offers only HTTP/2 fails its handshake. A client has 10 seconds for a request's header of at most 16 KiB, 30 seconds for the whole request, and two minutes between two requests. A file's response has two minutes for each piece that httpsd writes, so a slow download lasts while its client reads, and it ends for a client that stops reading. Any other response has two minutes.
 
 ## Port 443
 

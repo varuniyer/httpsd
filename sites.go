@@ -36,6 +36,19 @@ func newServer(handler http.Handler) *http.Server {
 	}
 }
 
+// A deadlineMovingWriter gives each write of a response the server's WriteTimeout anew, so the timeout ends
+// the response of a client that stops reading and leaves the length of a download open.
+type deadlineMovingWriter struct {
+	http.ResponseWriter
+	connection *http.ResponseController
+	timeout    time.Duration
+}
+
+func (moving deadlineMovingWriter) Write(content []byte) (int, error) {
+	moving.connection.SetWriteDeadline(time.Now().Add(moving.timeout))
+	return moving.ResponseWriter.Write(content)
+}
+
 // namesOf returns the names of a flag's list in lowercase, as hostname states the name of a request.
 func namesOf(list string) []string {
 	return strings.FieldsFunc(strings.ToLower(list), func(character rune) bool { return character == ',' })
@@ -169,6 +182,10 @@ func (served *sites) serveFile(responseWriter http.ResponseWriter, request *http
 		contentType = "application/octet-stream"
 	}
 	header.Set("Content-Type", contentType)
+	// A request has a write deadline to move only where an http.Server with a WriteTimeout serves it.
+	if server, isServed := request.Context().Value(http.ServerContextKey).(*http.Server); isServed && server.WriteTimeout > 0 {
+		responseWriter = deadlineMovingWriter{responseWriter, http.NewResponseController(responseWriter), server.WriteTimeout}
+	}
 	size := info.Size()
 	contentLength := strconv.FormatInt(size, 10)
 	if status == http.StatusNotFound {
