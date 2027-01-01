@@ -22,17 +22,21 @@ These steps serve a directory under a certificate of Let's Encrypt's staging ser
    acme_directory = "https://acme-staging-v02.api.letsencrypt.org/directory"
    EOF
    ```
-3. Start httpsd as root, which may bind the two ports. Its log names the new certificate once the ACME server has issued it:
+3. Type the machine's DNS name at the prompt of this command, which stores it for the next steps:
    ```
-   sudo ./httpsd -configuration ~/httpsd-quickstart/httpsd.toml -primary-name <name>
+   read -rp 'DNS name: ' name && echo "$name" > ~/httpsd-quickstart/name
    ```
-4. In a second terminal, request the site over HTTP. The response redirects to HTTPS:
+4. Start httpsd as root, which may bind the two ports. Its log names the new certificate once the ACME server has issued it:
    ```
-   curl -i http://<name>/
+   sudo ./httpsd -configuration ~/httpsd-quickstart/httpsd.toml -primary-name "$(cat ~/httpsd-quickstart/name)"
    ```
-5. Request the site over HTTPS. The staging service's root is outside every client's trusted roots, so `-k` accepts it:
+5. In a second terminal, request the site over HTTP. The response redirects to HTTPS:
    ```
-   curl -k https://<name>/
+   curl -i "http://$(cat ~/httpsd-quickstart/name)/"
+   ```
+6. Request the site over HTTPS. The staging service's root is outside every client's trusted roots, so `-k` accepts it:
+   ```
+   curl -k "https://$(cat ~/httpsd-quickstart/name)/"
    ```
 
 [Running](docs/running.md) covers a start as a user without privileges and the directory of Let's Encrypt's production service.
