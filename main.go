@@ -38,9 +38,9 @@ func main() {
 		log.Fatal(err)
 	}
 	served := &sites{
-		primaryName:   *primaryName,
-		aliasNames:    strings.FieldsFunc(*aliasNames, isComma),
-		proxiedNames:  strings.FieldsFunc(*proxiedNames, isComma),
+		primaryName:   strings.ToLower(*primaryName),
+		aliasNames:    namesOf(*aliasNames),
+		proxiedNames:  namesOf(*proxiedNames),
 		siteDirectory: siteDirectory,
 
 		headers:             stated.Headers,
@@ -66,8 +66,4 @@ func main() {
 	httpsServer := newServer(served)
 	httpsServer.TLSConfig = &tls.Config{GetCertificate: certificates.GetCertificate}
 	log.Fatal(httpsServer.ServeTLS(httpsListener, "", ""))
-}
-
-func isComma(character rune) bool {
-	return character == ','
 }

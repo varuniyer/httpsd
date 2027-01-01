@@ -271,6 +271,19 @@ func TestAnAliasNameRedirectsToThePrimaryName(t *testing.T) {
 	}
 }
 
+func TestANameThatAFlagStatesInCapitalsTakesItsRequests(t *testing.T) {
+	served := newSites(t)
+	served.aliasNames = namesOf("WWW.Example.Org,,Example.NET")
+	for _, url := range []string{"https://www.example.org/", "https://Example.Net/a"} {
+		if response := responseOf(served, http.MethodGet, url, nil); response.StatusCode != http.StatusMovedPermanently {
+			t.Errorf("%s responded with %d and must respond with 301.", url, response.StatusCode)
+		}
+	}
+	if len(served.aliasNames) != 2 {
+		t.Errorf("The list holds the names %q and must hold two.", served.aliasNames)
+	}
+}
+
 func TestAnUnknownNameGetsTheStatus421(t *testing.T) {
 	served := newSites(t)
 	for _, url := range []string{"https://unknown.example/", "https://203.0.113.7/", "https://example.org.evil.example/plain.txt"} {

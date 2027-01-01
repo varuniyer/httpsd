@@ -6,7 +6,7 @@
 httpsd -configuration /etc/httpsd.toml -primary-name example.org -alias-names www.example.org,example.net -proxied-names mta-sts.example.org
 ```
 
-`httpsd -h` prints what each flag means. httpsd requires `-configuration` and `-primary-name`. It writes its log to standard error and runs until a signal ends it. A start that fails ends with the status 1 and a line that names the cause. A start without one of those two flags prints the flags and ends with the status 2. [Responses](responses.md) states the response of each name.
+`httpsd -h` prints what each flag means. httpsd requires `-configuration` and `-primary-name`. A name may stand in any case, and httpsd holds it in lowercase. httpsd writes its log to standard error and runs until a signal ends it. A start that fails ends with the status 1 and a line that names the cause. A start without one of those two flags prints the flags and ends with the status 2. [Responses](responses.md) states the response of each name.
 
 ## The configuration file
 

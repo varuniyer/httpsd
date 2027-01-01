@@ -36,6 +36,11 @@ func newServer(handler http.Handler) *http.Server {
 	}
 }
 
+// namesOf returns the names of a flag's list in lowercase, as hostname states the name of a request.
+func namesOf(list string) []string {
+	return strings.FieldsFunc(strings.ToLower(list), func(character rune) bool { return character == ',' })
+}
+
 func hostname(request *http.Request) string {
 	host := request.Host
 	if name, _, err := net.SplitHostPort(host); err == nil {
