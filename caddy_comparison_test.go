@@ -27,7 +27,8 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 
 	served := newSites(t)
 	socket := filepath.Join(t.TempDir(), "backend")
-	backendListener, err := net.Listen("unix", socket)
+
+	backendListener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,14 +45,15 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	ports := make([]string, 0, 2)
 
 	for range 2 {
-		reserved, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+		reserved, listenErr := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if listenErr != nil {
+			t.Fatal(listenErr)
 		}
 
 		_, port, _ := net.SplitHostPort(reserved.Addr().String())
 		ports = append(ports, port)
-		reserved.Close()
+
+		_ = reserved.Close()
 	}
 
 	sitesPort, pendingPort := ports[0], ports[1]
@@ -74,8 +76,14 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 		{"bind fd/3", "bind 127.0.0.1", 1},
 		{"\nhttp:// {", "\nhttp://:" + pendingPort + " {", 1},
 		{"\n{$DOMAIN} {", "\nhttp://" + sitesHost + " {", 1},
-		{"\n{$WEBSITE_ALIAS_DOMAINS} {", "\nhttp://www.example.org:" + sitesPort + ", http://example.net:" + sitesPort + " {", 1},
-		{"\nmta-sts.{$DOMAIN} {$MTA_STS_ALIAS_NAMES} {$OPENPGPKEY_NAME} {", "\nhttp://mta-sts.example.org:" + sitesPort + " {", 1},
+		{
+			"\n{$WEBSITE_ALIAS_DOMAINS} {",
+			"\nhttp://www.example.org:" + sitesPort + ", http://example.net:" + sitesPort + " {", 1,
+		},
+		{
+			"\nmta-sts.{$DOMAIN} {$MTA_STS_ALIAS_NAMES} {$OPENPGPKEY_NAME} {",
+			"\nhttp://mta-sts.example.org:" + sitesPort + " {", 1,
+		},
 		{"root * /usr/share/site", "root * " + served.siteDirectory.Name(), 1},
 		{"redir https://{$DOMAIN}{uri} permanent", "redir https://example.org{uri} permanent", 1},
 		{"reverse_proxy unix//run/caddy-backends/mta-sts", "reverse_proxy unix/" + socket, 1},
@@ -88,25 +96,34 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	}
 
 	directory := t.TempDir()
-	if err := os.WriteFile(filepath.Join(directory, "Caddyfile"), []byte(caddyConfiguration), 0o644); err != nil {
+
+	err = os.WriteFile(filepath.Join(directory, "Caddyfile"), []byte(caddyConfiguration), 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
-	caddy := exec.Command(binary, "run", "--config", filepath.Join(directory, "Caddyfile"), "--adapter", "caddyfile")
+
+	caddy := exec.CommandContext(
+		t.Context(), binary, "run", "--config", filepath.Join(directory, "Caddyfile"), "--adapter", "caddyfile")
+
 	caddy.Env = []string{"HOME=" + directory, "XDG_DATA_HOME=" + directory, "XDG_CONFIG_HOME=" + directory}
 
 	caddy.Stderr = os.Stderr
-	if err := caddy.Start(); err != nil {
+
+	err = caddy.Start()
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	defer func() {
-		caddy.Process.Kill()
-		caddy.Wait()
+		_ = caddy.Process.Kill()
+		_ = caddy.Wait()
 	}()
 
 	for start := time.Now(); ; time.Sleep(100 * time.Millisecond) {
-		if connection, err := net.Dial("tcp", sitesAddress); err == nil {
-			connection.Close()
+		connection, dialErr := new(net.Dialer).DialContext(t.Context(), "tcp", sitesAddress)
+		if dialErr == nil {
+			_ = connection.Close()
+
 			break
 		}
 
@@ -116,7 +133,10 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	}
 
 	// One client sends every request, so its connections stay open from one request to the next.
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: &http.Transport{DisableCompression: true}}
+	client := &http.Client{
+		Transport: &http.Transport{DisableCompression: true}, Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	// responseOverTCP sends a request to a listening server, where responseOf calls a handler in this process.
 	responseOverTCP := func(server, method, host, path string, header map[string]string) (*http.Response, string) {
 		request, err := http.NewRequest(method, server+path, nil)
@@ -138,8 +158,8 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	}
 
 	type comparedRequest struct {
-		method, host, path string
 		header             map[string]string
+		method, host, path string
 	}
 
 	var requests []comparedRequest
@@ -147,7 +167,7 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	anHourAhead := time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)
 
 	add := func(method, host, path string, header map[string]string) {
-		requests = append(requests, comparedRequest{method, host, path, header})
+		requests = append(requests, comparedRequest{header, method, host, path})
 	}
 	for _, path := range []string{"/", "/index.html", "/style.css", "/script.js", "/picture.webp", "/plain.txt", "/epoch.txt", "/second.txt", "/notes/", "/notes/page.html", "/missing", "/missing.css", "/empty/"} {
 		for _, acceptEncoding := range []string{"", "br, gzip", "gzip, br", "gzip", "br", "identity", "zstd, deflate", "br;q=0, gzip", "br;q=0, gzip;q=0", "br;q=0.2, gzip;q=0.9", "gzip;q=0.5, br;q=0.5", "*"} {
@@ -205,8 +225,9 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 		}
 
 		for _, headerName := range []string{
-			"Allow", "Cache-Control", "Content-Encoding", "Content-Length", "Content-Range", "Content-Security-Policy", "Content-Type", "Etag",
-			"Last-Modified", "Location", "Referrer-Policy", "Strict-Transport-Security", "Vary", "X-Content-Type-Options", "X-Frame-Options", "X-Xss-Protection",
+			"Allow", "Cache-Control", "Content-Encoding", "Content-Length", "Content-Range", "Content-Security-Policy",
+			"Content-Type", "Etag", "Last-Modified", "Location", "Referrer-Policy", "Strict-Transport-Security", "Vary",
+			"X-Content-Type-Options", "X-Frame-Options", "X-Xss-Protection",
 		} {
 			if fromSites.StatusCode == http.StatusNotFound && slices.Contains([]string{"Cache-Control", "Etag", "Last-Modified"}, headerName) {
 				continue
