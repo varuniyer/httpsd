@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"slices"
 
-	gochecker "varuniyer.net/GoChecker"
+	checkrunner "varuniyer.net/CheckRunner"
 )
 
 const renewalTestTag = "renewaltest"
@@ -22,7 +22,7 @@ func goForEachBuild(
 ) error {
 	for _, architecture := range architectures {
 		for _, tags := range []string{"", renewalTestTag} {
-			err := gochecker.Run(log, repository, []string{"GOARCH=" + architecture}, "go",
+			err := checkrunner.Run(log, repository, []string{"GOARCH=" + architecture}, "go",
 				append([]string{subcommand, "-tags", tags}, arguments...)...)
 			if err != nil {
 				return fmt.Errorf("for %s with the tags %q: %w", architecture, tags, err)
@@ -34,34 +34,34 @@ func goForEachBuild(
 }
 
 func main() {
-	gochecker.ExitOnFailure(func() error {
+	checkrunner.ExitOnFailure(func() error {
 		if len(os.Args) == 3 && os.Args[1] == "-unprivileged" {
 			repository := filepath.Join(os.Args[2], "repository")
 
-			return gochecker.InParallel([]gochecker.Check{
+			return checkrunner.InParallel([]checkrunner.Check{
 				{Name: "static_checks", Body: func(log io.Writer) error {
 					// StaticChecker vets the code for runtime.GOARCH without the tag renewaltest.
-					err := gochecker.Run(log, repository, nil, "go", "vet", "-tags", renewalTestTag, "./...")
+					err := checkrunner.Run(log, repository, nil, "go", "vet", "-tags", renewalTestTag, "./...")
 					if err != nil {
 						return fmt.Errorf("vet with the tag %s: %w", renewalTestTag, err)
 					}
 
-					err = goForEachBuild(log, repository, slices.DeleteFunc(slices.Clone(gochecker.Architectures),
+					err = goForEachBuild(log, repository, slices.DeleteFunc(checkrunner.Architectures(),
 						func(architecture string) bool { return architecture == runtime.GOARCH }), "vet", "./...")
 					if err != nil {
 						return err
 					}
 
-					err = gochecker.OutsideImports(
+					err = checkrunner.OutsideImports(
 						log, repository, nil, []string{"varuniyer.net/DNSertify", "varuniyer.net/TOML-to-JSON"}, ".")
 					if err != nil {
 						return fmt.Errorf("check the imports: %w", err)
 					}
 
-					return gochecker.Run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
+					return checkrunner.Run(log, repository, nil, "go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./...")
 				}},
 				{Name: "go test ./...", Body: func(log io.Writer) error {
-					err := gochecker.Run(log, repository, nil, "go", "test", "./...")
+					err := checkrunner.Run(log, repository, nil, "go", "test", "./...")
 					if err != nil {
 						return fmt.Errorf("run the tests: %w", err)
 					}
@@ -69,13 +69,13 @@ func main() {
 					return nil
 				}},
 				{Name: "cross_builds", Body: func(log io.Writer) error {
-					return goForEachBuild(log, repository, gochecker.Architectures, "build", "-o", os.DevNull, ".")
+					return goForEachBuild(log, repository, checkrunner.Architectures(), "build", "-o", os.DevNull, ".")
 				}},
 			})
 		}
 		// These directories repeat go.mod's replace lines. A mismatch stops the checks' build with an error,
 		// so both places keep the literal.
-		work, err := gochecker.WorkDirectory(map[string]string{
+		work, err := checkrunner.WorkDirectory(map[string]string{
 			"repository": ".", "DNSertify": "../DNSertify", "TOML-to-JSON": "../TOML-to-JSON",
 		})
 		if work != "" {
@@ -86,6 +86,6 @@ func main() {
 			return fmt.Errorf("prepare the work directory: %w", err)
 		}
 
-		return gochecker.RunUnprivileged(work, "-unprivileged", work)
+		return checkrunner.RunUnprivileged(work, "-unprivileged", work)
 	})
 }
