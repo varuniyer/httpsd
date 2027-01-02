@@ -144,7 +144,9 @@ func (served *sites) serveFile(responseWriter http.ResponseWriter, request *http
 	if err == nil && info.IsDir() {
 		// A page's relative links resolve against its directory only under a path that ends in a slash.
 		if !strings.HasSuffix(request.URL.Path, "/") {
-			request.URL.Path += "/"
+			// path.Clean leaves one slash at the start of a rooted path, so the Location names a path of this
+			// site, whatever the request's path begins with.
+			request.URL.Path = strings.TrimSuffix(path.Clean(request.URL.Path), "/") + "/"
 			http.Redirect(responseWriter, request, request.URL.RequestURI(), http.StatusPermanentRedirect)
 
 			return

@@ -360,6 +360,8 @@ func TestThePrimaryNameRespondsToAMissingPathWithThe404Page(t *testing.T) {
 		{"/..%2fsecret.txt", "", "", missingPage},
 		{"/link.txt", "", "", missingPage},
 		{"//" + filepath.Join(served.siteDirectory.Name(), "..", "secret.txt"), "", "", missingPage},
+		// The path names the notes directory behind two slashes, which a Location would read as a host.
+		{"//notes", "", "", missingPage},
 	} {
 		response := responseOf(t, served, http.MethodGet, "https://example.org"+test.path,
 			map[string]string{acceptEncodingHeader: test.acceptEncoding, rangeHeader: "bytes=0-2"})
@@ -381,7 +383,9 @@ func TestThePrimaryNameRespondsToAMissingPathWithThe404Page(t *testing.T) {
 		t.Errorf("/notes/../plain.txt responded with %d.", inside.StatusCode)
 	}
 
-	for path, location := range map[string]string{"/notes": notesPath, "/notes?a=b": "/notes/?a=b"} {
+	for path, location := range map[string]string{
+		"/notes": notesPath, "/notes?a=b": "/notes/?a=b", "/.//notes": notesPath, "/.": "/",
+	} {
 		response := responseOf(t, served, http.MethodGet, "https://example.org"+path, nil)
 		if response.StatusCode != http.StatusPermanentRedirect || response.Header.Get("Location") != location {
 			t.Errorf("%s responded with %d and the Location %q, and must respond with 308 and %q.",

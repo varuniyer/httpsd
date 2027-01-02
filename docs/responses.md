@@ -20,7 +20,7 @@ The proxy sends each request over HTTP to the Unix socket. The request keeps its
 The primary name's responses also carry the header lines of `[site_headers]`. The site responds to GET and HEAD, and every other method gets the status 405.
 
 - A path names the file at that place in the site directory. A path that leaves the directory, by `..` or through a symbolic link, gets the page for a missing path.
-- A directory's path that ends in a slash names the directory's `index.html`. Without the slash, the response is a 308 redirect to the path with it.
+- A directory's path that ends in a slash names the directory's `index.html`. Without the slash, the response is a 308 redirect to the path with it. The redirect's path has one slash for each run of slashes, and its `.` and `..` elements are resolved.
 - A path without a regular file gets the site's `404.html` with the status 404, and a line of text with that status in a site without the page.
 - A file may have precompressed copies beside it, `<file>.br` for Brotli and `<file>.gz` for gzip. The response is the copy, among those that exist, whose coding the request's `Accept-Encoding` line gives the most weight, with Brotli first among equal weights. Every other request gets the file itself. The response carries `Vary: Accept-Encoding`.
 - The `Content-Type` comes from the file's extension through Go's `mime` package, and it is `application/octet-stream` for an extension that the package lacks.
