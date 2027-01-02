@@ -1,5 +1,5 @@
-// Command check runs every check of this repository, from its root, as root on a throwaway Fedora instance with the
-// newest stable Go on PATH. The checks run as nobody on a copy of the repository.
+// Command check runs its checks from the repository's root, as root on a throwaway Fedora instance with the newest
+// stable Go on PATH. The checks run as nobody on a copy of the repository.
 package main
 
 import (
@@ -7,15 +7,21 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 
 	gochecker "varuniyer.net/GoChecker"
 )
 
-// goForEachBuild runs the go subcommand for each architecture, with the tags of the server and then with the
+const renewalTestTag = "renewaltest"
+
+// goForEachBuild runs the go subcommand for each of the architectures, with the tags of the server and then with the
 // tag of the binary of docs/tests.md's renewal test.
-func goForEachBuild(log io.Writer, repository, subcommand string, arguments ...string) error {
-	for _, architecture := range gochecker.Architectures {
-		for _, tags := range []string{"", "renewaltest"} {
+func goForEachBuild(
+	log io.Writer, repository string, architectures []string, subcommand string, arguments ...string,
+) error {
+	for _, architecture := range architectures {
+		for _, tags := range []string{"", renewalTestTag} {
 			err := gochecker.Run(log, repository, []string{"GOARCH=" + architecture}, "go",
 				append([]string{subcommand, "-tags", tags}, arguments...)...)
 			if err != nil {
@@ -34,12 +40,14 @@ func main() {
 
 			return gochecker.InParallel([]gochecker.Check{
 				{Name: "static_checks", Body: func(log io.Writer) error {
-					err := gochecker.Gofmt(log, repository)
+					// StaticChecker vets the code for runtime.GOARCH without the tag renewaltest.
+					err := gochecker.Run(log, repository, nil, "go", "vet", "-tags", renewalTestTag, "./...")
 					if err != nil {
-						return fmt.Errorf("check the formatting: %w", err)
+						return fmt.Errorf("vet with the tag %s: %w", renewalTestTag, err)
 					}
 
-					err = goForEachBuild(log, repository, "vet", "./...")
+					err = goForEachBuild(log, repository, slices.DeleteFunc(slices.Clone(gochecker.Architectures),
+						func(architecture string) bool { return architecture == runtime.GOARCH }), "vet", "./...")
 					if err != nil {
 						return err
 					}
@@ -61,7 +69,7 @@ func main() {
 					return nil
 				}},
 				{Name: "cross_builds", Body: func(log io.Writer) error {
-					return goForEachBuild(log, repository, "build", "-o", os.DevNull, ".")
+					return goForEachBuild(log, repository, gochecker.Architectures, "build", "-o", os.DevNull, ".")
 				}},
 			})
 		}
