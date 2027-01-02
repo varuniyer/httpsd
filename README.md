@@ -1,10 +1,10 @@
 # httpsd
 
-httpsd is an HTTPS server for one static site, written in Go. It serves the site's files under a primary name, redirects alias names to that name, and sends the requests of proxied names to a Unix socket (see [Responses](docs/responses.md)). It obtains a certificate for each name from an ACME server such as Let's Encrypt with the `http-01` challenge, and renews it in the running process. It speaks HTTP/1.1 alone. It binds its two ports itself or takes their listening sockets from its parent process, under which it runs as a user without privileges (see [Running](docs/running.md#the-sockets)). The binary holds httpsd's own code, my DNS-01-certificates and TOML-to-JSON packages, and Go's standard library alone, which one of the checks in [Builds](docs/builds.md) confirms.
+httpsd is an HTTPS server for one static site, written in Go. It serves the site's files under a primary name, redirects alias names to that name, and sends the requests of proxied names to a Unix socket (see [Responses](docs/responses.md)). It obtains a certificate for each name from an ACME server such as Let's Encrypt with the `http-01` challenge, and renews it in the running process. It speaks HTTP/1.1 alone. It binds its two ports itself or takes their listening sockets from its parent process, under which it runs as a user without privileges (see [Running](docs/running.md#the-sockets)). The binary holds httpsd's own code, my DNSertify and TOML-to-JSON packages, and Go's standard library alone, which one of the checks in [Builds](docs/builds.md) confirms.
 
 ## Quickstart
 
-These steps serve a directory under a certificate of Let's Encrypt's staging service. They take a Linux machine whose ports 80 and 443 the internet reaches, a DNS name for that machine, Go, and checkouts of this repository, DNS-01-certificates, and TOML-to-JSON in one directory.
+These steps serve a directory under a certificate of Let's Encrypt's staging service. They take a Linux machine whose ports 80 and 443 the internet reaches, a DNS name for that machine, Go, and checkouts of this repository, DNSertify, and TOML-to-JSON in one directory.
 
 1. Build the binary in this repository's checkout:
    ```

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	tomltojson "TOML-to-JSON"
+	tomltojson "varuniyer.net/TOML-to-JSON"
 )
 
 // docs/running.md states what each key means.

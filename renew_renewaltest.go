@@ -9,11 +9,11 @@ import (
 	"syscall"
 	"time"
 
-	dns01certificates "DNS-01-certificates"
+	dnsertify "varuniyer.net/DNSertify"
 )
 
 // At each SIGUSR1, renew runs one RenewDue under a clock that is past two thirds of a life of 64 to 90 days.
-func renew(certificates *dns01certificates.Certificates) {
+func renew(certificates *dnsertify.Certificates) {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGUSR1)
 	for {

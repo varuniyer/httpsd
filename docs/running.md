@@ -35,7 +35,7 @@ Each of `http_listen` and `https_listen` is a TCP address, such as `:80` or `192
 
 ## The certificates
 
-httpsd obtains one certificate for each name through my DNS-01-certificates package, so a name whose challenge fails leaves the other names' certificates in place. It responds to the ACME server's `http-01` challenge on port 80. Each name must therefore resolve to the machine, the ACME server must reach port 80, and the name's CAA records, where it has any, must admit the ACME server and `http-01`.
+httpsd obtains one certificate for each name through my DNSertify package, so a name whose challenge fails leaves the other names' certificates in place. It responds to the ACME server's `http-01` challenge on port 80. Each name must therefore resolve to the machine, the ACME server must reach port 80, and the name's CAA records, where it has any, must admit the ACME server and `http-01`.
 
 - Let's Encrypt's production directory is `https://acme-v02.api.letsencrypt.org/directory`, and its staging directory is `https://acme-staging-v02.api.letsencrypt.org/directory`.
 - The state file holds the account key, the certificate key, and each certificate chain, with the mode 0600. httpsd makes the two keys at its first start. It writes the file through a temporary file in the same directory, so its user must be able to write that directory.

@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	dns01certificates "DNS-01-certificates"
+	dnsertify "varuniyer.net/DNSertify"
 )
 
 func main() {
@@ -57,7 +57,7 @@ func main() {
 		nameSets = append(nameSets, []string{name})
 	}
 	pending := &pendingChallenges{keyAuthorizations: map[string]string{}}
-	certificates, err := dns01certificates.Open(stated.StateFile, nameSets, stated.ACMEDirectory, dns01certificates.HTTPSClient(nil), pending.present)
+	certificates, err := dnsertify.Open(stated.StateFile, nameSets, stated.ACMEDirectory, dnsertify.HTTPSClient(nil), pending.present)
 	if err != nil {
 		log.Fatal(err)
 	}

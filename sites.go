@@ -219,7 +219,7 @@ type pendingChallenges struct {
 	keyAuthorizations map[string]string
 }
 
-// present is a Present of DNS-01-certificates, which serves a name's http-01 key authorization until the order ends.
+// present is a Present of DNSertify, which serves a name's http-01 key authorization until the order ends.
 func (pending *pendingChallenges) present(_ context.Context, name string, challenges map[string]string) (string, func(), error) {
 	keyAuthorization, offered := challenges["http-01"]
 	if !offered {

@@ -5,10 +5,10 @@ package main
 import (
 	"time"
 
-	dns01certificates "DNS-01-certificates"
+	dnsertify "varuniyer.net/DNSertify"
 )
 
-func renew(certificates *dns01certificates.Certificates) {
+func renew(certificates *dnsertify.Certificates) {
 	for {
 		time.Sleep(certificates.RenewDue())
 	}
