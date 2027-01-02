@@ -28,11 +28,8 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	served := newSites(t)
 	socket := filepath.Join(t.TempDir(), "backend")
 
-	backendListener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	go http.Serve(backendListener, backendHandler)
+	serveBackend(t, socket)
+
 	served.proxy = proxyTo(socket)
 
 	sitesServer := httptest.NewServer(served)
@@ -138,8 +135,8 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	// responseOverTCP sends a request to a listening server, where responseOf calls a handler in this process.
-	responseOverTCP := func(server, method, host, path string, header map[string]string) (*http.Response, string) {
-		request, err := http.NewRequest(method, server+path, nil)
+	responseOverTCP := func(server, method, host, path string, header map[string]string) recordedResponse {
+		request, err := http.NewRequestWithContext(t.Context(), method, server+path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,8 +150,8 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer response.Body.Close()
-		return response, body(t, response)
+
+		return read(t, response)
 	}
 
 	type comparedRequest struct {
@@ -169,29 +166,42 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 	add := func(method, host, path string, header map[string]string) {
 		requests = append(requests, comparedRequest{header, method, host, path})
 	}
-	for _, path := range []string{"/", "/index.html", "/style.css", "/script.js", "/picture.webp", "/plain.txt", "/epoch.txt", "/second.txt", "/notes/", "/notes/page.html", "/missing", "/missing.css", "/empty/"} {
-		for _, acceptEncoding := range []string{"", "br, gzip", "gzip, br", "gzip", "br", "identity", "zstd, deflate", "br;q=0, gzip", "br;q=0, gzip;q=0", "br;q=0.2, gzip;q=0.9", "gzip;q=0.5, br;q=0.5", "*"} {
-			add(http.MethodGet, "example.org", path, map[string]string{"Accept-Encoding": acceptEncoding})
+	for _, path := range []string{
+		"/", "/index.html", stylePath, scriptPath, "/picture.webp", plainPath, "/epoch.txt", "/second.txt", notesPath,
+		"/notes/page.html", missingPath, "/missing.css", "/empty/",
+	} {
+		for _, acceptEncoding := range []string{
+			"", brThenGzip, gzipThenBr, gzipCoding, "br", "identity", "zstd, deflate", "br;q=0, gzip", "br;q=0, gzip;q=0",
+			"br;q=0.2, gzip;q=0.9", "gzip;q=0.5, br;q=0.5", "*",
+		} {
+			add(http.MethodGet, exampleName, path, map[string]string{acceptEncodingHeader: acceptEncoding})
 		}
 	}
-	for _, path := range []string{"/notes", "/notes?a=b", "/index.html/more", "/../secret.txt", "/notes/../../secret.txt", "/notes/../plain.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/STYLE.CSS", "/style.css?version=2"} {
-		add(http.MethodGet, "example.org", path, nil)
+
+	for _, path := range []string{
+		"/notes", "/notes?a=b", "/index.html/more", "/../secret.txt", "/notes/../../secret.txt", "/notes/../plain.txt",
+		"/%2e%2e/secret.txt", "/..%2fsecret.txt", "/STYLE.CSS", "/style.css?version=2",
+	} {
+		add(http.MethodGet, exampleName, path, nil)
 	}
-	add(http.MethodHead, "example.org", "/style.css", map[string]string{"Accept-Encoding": "br"})
-	add(http.MethodHead, "example.org", "/missing", nil)
-	add(http.MethodGet, "example.org", "/style.css", map[string]string{"Range": "bytes=2-5"})
-	add(http.MethodGet, "example.org", "/style.css", map[string]string{"Range": "bytes=2-5", "Accept-Encoding": "br"})
-	add(http.MethodGet, "example.org", "/style.css", map[string]string{"Range": "bytes=100-"})
-	add(http.MethodGet, "example.org", "/style.css", map[string]string{"If-Modified-Since": anHourAhead})
-	add(http.MethodGet, "example.org", "/epoch.txt", map[string]string{"If-Modified-Since": anHourAhead})
-	add(http.MethodGet, "example.org", "/epoch.txt", map[string]string{"If-None-Match": `"0-o"`})
-	add(http.MethodGet, "example.org", "/epoch.txt", map[string]string{"Range": "bytes=2-5", "Accept-Encoding": "gzip"})
-	add(http.MethodGet, "EXAMPLE.ORG", "/plain.txt", nil)
-	add(http.MethodGet, sitesHost, "/plain.txt", nil)
-	for _, host := range []string{"www.example.org", "example.net", "WWW.Example.Org"} {
+
+	add(http.MethodHead, exampleName, stylePath, map[string]string{acceptEncodingHeader: "br"})
+	add(http.MethodHead, exampleName, missingPath, nil)
+	add(http.MethodGet, exampleName, stylePath, map[string]string{rangeHeader: partRange})
+	add(http.MethodGet, exampleName, stylePath, map[string]string{rangeHeader: partRange, acceptEncodingHeader: "br"})
+	add(http.MethodGet, exampleName, stylePath, map[string]string{rangeHeader: "bytes=100-"})
+	add(http.MethodGet, exampleName, stylePath, map[string]string{ifModifiedSince: anHourAhead})
+	add(http.MethodGet, exampleName, "/epoch.txt", map[string]string{ifModifiedSince: anHourAhead})
+	add(http.MethodGet, exampleName, "/epoch.txt", map[string]string{ifNoneMatch: `"0-o"`})
+	add(http.MethodGet, exampleName, "/epoch.txt",
+		map[string]string{rangeHeader: partRange, acceptEncodingHeader: gzipCoding})
+	add(http.MethodGet, "EXAMPLE.ORG", plainPath, nil)
+	add(http.MethodGet, sitesHost, plainPath, nil)
+
+	for _, host := range []string{wwwName, "example.net", "WWW.Example.Org"} {
 		add(http.MethodGet, host, "/", nil)
 		add(http.MethodGet, host, "/a/b?c=d&e=f", nil)
-		add(http.MethodPost, host, "/missing", nil)
+		add(http.MethodPost, host, missingPath, nil)
 	}
 
 	add(http.MethodGet, "mta-sts.example.org", "/.well-known/mta-sts.txt", nil)
@@ -200,7 +210,7 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 
 	firstPending := len(requests)
 	// Port 80's Location holds the name in lowercase, so each Host of these requests is in lowercase.
-	for _, host := range []string{"example.org", "www.example.org", "mta-sts.example.org", "unknown.example:80"} {
+	for _, host := range []string{exampleName, wwwName, "mta-sts.example.org", "unknown.example:80"} {
 		add(http.MethodGet, host, "/", nil)
 		add(http.MethodGet, host, "/a/b?c=d&e=f", nil)
 		add(http.MethodPost, host, "/.well-known/acme-challenge/token", nil)
@@ -211,28 +221,38 @@ func TestTheSitesRespondAsCaddyDoes(t *testing.T) {
 		if index >= firstPending {
 			caddyURL, sitesURL = "http://127.0.0.1:"+pendingPort, pending.URL
 		}
-		fromCaddy, caddyBody := responseOverTCP(caddyURL, request.method, request.host, request.path, request.header)
-		fromSites, sitesBody := responseOverTCP(sitesURL, request.method, request.host, request.path, request.header)
-		label := request.method + " " + request.host + request.path
+
+		fromCaddy := responseOverTCP(caddyURL, request.method, request.host, request.path, request.header)
+		fromSites := responseOverTCP(sitesURL, request.method, request.host, request.path, request.header)
+
+		labelParts := []string{request.method, request.host + request.path}
 		for headerName, value := range request.header {
-			label += " " + headerName + ": " + value
+			labelParts = append(labelParts, headerName+": "+value)
 		}
+
+		label := strings.Join(labelParts, " ")
+
 		if fromCaddy.StatusCode != fromSites.StatusCode {
-			t.Errorf("%s: Caddy responds with %d and the sites respond with %d.", label, fromCaddy.StatusCode, fromSites.StatusCode)
+			t.Errorf("%s: Caddy responds with %d and the sites respond with %d.",
+				label, fromCaddy.StatusCode, fromSites.StatusCode)
 		}
-		if caddyBody != sitesBody {
-			t.Errorf("%s: Caddy sends the body %.80q and the sites send %.80q.", label, caddyBody, sitesBody)
+
+		if fromCaddy.Body != fromSites.Body {
+			t.Errorf("%s: Caddy sends the body %.80q and the sites send %.80q.", label, fromCaddy.Body, fromSites.Body)
 		}
 
 		for _, headerName := range []string{
 			"Allow", "Cache-Control", "Content-Encoding", "Content-Length", "Content-Range", "Content-Security-Policy",
-			"Content-Type", "Etag", "Last-Modified", "Location", "Referrer-Policy", "Strict-Transport-Security", "Vary",
+			"Content-Type", "ETag", "Last-Modified", "Location", "Referrer-Policy", "Strict-Transport-Security", "Vary",
 			"X-Content-Type-Options", "X-Frame-Options", "X-Xss-Protection",
 		} {
-			if fromSites.StatusCode == http.StatusNotFound && slices.Contains([]string{"Cache-Control", "Etag", "Last-Modified"}, headerName) {
+			if fromSites.StatusCode == http.StatusNotFound &&
+				slices.Contains([]string{"Cache-Control", "ETag", "Last-Modified"}, headerName) {
 				continue
 			}
-			if got, want := strings.Join(fromSites.Header.Values(headerName), " | "), strings.Join(fromCaddy.Header.Values(headerName), " | "); got != want {
+
+			got := strings.Join(fromSites.Header.Values(headerName), " | ")
+			if want := strings.Join(fromCaddy.Header.Values(headerName), " | "); got != want {
 				t.Errorf("%s: Caddy sends %s %q and the sites send %q.", label, headerName, want, got)
 			}
 		}
