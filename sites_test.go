@@ -67,6 +67,7 @@ func newSites(t *testing.T) *sites {
 	if err := os.Symlink("../secret.txt", filepath.Join(directory, "link.txt")); err != nil {
 		t.Fatal(err)
 	}
+
 	siteDirectory, err := os.OpenRoot(directory)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +77,7 @@ func newSites(t *testing.T) *sites {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return &sites{
 		primaryName: "example.org", aliasNames: []string{"www.example.org", "example.net"}, proxiedNames: []string{"mta-sts.example.org"}, siteDirectory: siteDirectory,
 		headers: stated.Headers, siteHeaders: stated.SiteHeaders, immutableExtensions: stated.ImmutableExtensions,
@@ -108,6 +110,7 @@ var backendHandler = http.HandlerFunc(func(responseWriter http.ResponseWriter, r
 
 func requireHeaders(t *testing.T, headers map[string]string, response *http.Response) {
 	t.Helper()
+
 	for headerName, value := range headers {
 		if got := response.Header.Get(headerName); got != value {
 			t.Errorf("%s is %q and must be %q.", headerName, got, value)
@@ -116,6 +119,8 @@ func requireHeaders(t *testing.T, headers map[string]string, response *http.Resp
 }
 
 func TestThePrimaryNameServesThePrecompressedCopyThatTheRequestAccepts(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	for _, test := range []struct{ path, acceptEncoding, coding, content, contentType string }{
 		{"/", "br, gzip", "br", "index.html.br", "text/html; charset=utf-8"},
@@ -142,12 +147,14 @@ func TestThePrimaryNameServesThePrecompressedCopyThatTheRequestAccepts(t *testin
 			t.Errorf("%s under Accept-Encoding %q responded with %d and the coding %q, and must respond with 200, the coding %q, and the content %q.",
 				test.path, test.acceptEncoding, response.StatusCode, response.Header.Get("Content-Encoding"), test.coding, test.content)
 		}
+
 		if got := response.Header.Get("Content-Type"); got != test.contentType {
 			t.Errorf("%s under Accept-Encoding %q has the Content-Type %q and must have %q.", test.path, test.acceptEncoding, got, test.contentType)
 		}
 		if got := response.Header.Get("Vary"); got != "Accept-Encoding" {
 			t.Errorf("%s has the Vary line %q and must have Accept-Encoding.", test.path, got)
 		}
+
 		if got := response.Header.Get("Content-Length"); got != strconv.Itoa(len(test.content)) {
 			t.Errorf("%s under Accept-Encoding %q states the length %s for %d bytes.", test.path, test.acceptEncoding, got, len(test.content))
 		}
@@ -155,6 +162,8 @@ func TestThePrimaryNameServesThePrecompressedCopyThatTheRequestAccepts(t *testin
 }
 
 func TestThePrimaryNameSendsItsHeaders(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	// The test states the Cache-Control value itself, as an expectation apart from the server's code.
 	for path, cacheControl := range map[string]string{
@@ -168,6 +177,7 @@ func TestThePrimaryNameSendsItsHeaders(t *testing.T) {
 		response := responseOf(served, http.MethodGet, "https://example.org"+path, nil)
 		requireHeaders(t, served.headers, response)
 		requireHeaders(t, served.siteHeaders, response)
+
 		if got := response.Header.Get("Cache-Control"); got != cacheControl {
 			t.Errorf("%s has the Cache-Control %q and must have %q.", path, got, cacheControl)
 		}
@@ -175,6 +185,8 @@ func TestThePrimaryNameSendsItsHeaders(t *testing.T) {
 }
 
 func TestThePrimaryNameRespondsToRangesAndConditionalRequestsWithTheChosenCopy(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	whole := responseOf(served, http.MethodGet, "https://example.org/style.css", map[string]string{"Accept-Encoding": "br"})
 	plain := responseOf(served, http.MethodGet, "https://example.org/style.css", nil)
@@ -182,6 +194,7 @@ func TestThePrimaryNameRespondsToRangesAndConditionalRequestsWithTheChosenCopy(t
 	if tag == "" || tag == plain.Header.Get("Etag") {
 		t.Fatalf("The br copy has the validator %q and the file %q, and the two must differ.", tag, plain.Header.Get("Etag"))
 	}
+
 	if got := whole.Header.Get("Content-Length"); got != "12" {
 		t.Errorf("The br copy of 12 bytes states the length %q.", got)
 	}
@@ -216,6 +229,8 @@ func TestThePrimaryNameRespondsToRangesAndConditionalRequestsWithTheChosenCopy(t
 }
 
 func TestThePrimaryNameRespondsToAMissingPathWithThe404Page(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	for _, test := range []struct{ path, acceptEncoding, coding, content string }{
 		{"/missing", "", "", "the page for a missing path"},
@@ -239,6 +254,7 @@ func TestThePrimaryNameRespondsToAMissingPathWithThe404Page(t *testing.T) {
 		if got := response.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
 			t.Errorf("%s has the Content-Type %q.", test.path, got)
 		}
+
 		requireHeaders(t, served.headers, response)
 	}
 	// A path inside the site directory may hold "..".
@@ -253,6 +269,8 @@ func TestThePrimaryNameRespondsToAMissingPathWithThe404Page(t *testing.T) {
 }
 
 func TestAnAliasNameRedirectsToThePrimaryName(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	for url, location := range map[string]string{
 		"https://www.example.org/":                "https://example.org/",
@@ -263,7 +281,9 @@ func TestAnAliasNameRedirectsToThePrimaryName(t *testing.T) {
 		if response.StatusCode != http.StatusMovedPermanently || response.Header.Get("Location") != location {
 			t.Errorf("%s responded with %d and the Location %q, and must respond with 301 and %q.", url, response.StatusCode, response.Header.Get("Location"), location)
 		}
+
 		requireHeaders(t, served.headers, response)
+
 		for headerName := range served.siteHeaders {
 			if got := response.Header.Get(headerName); got != "" {
 				t.Errorf("%s has the %s line %q, which the primary name alone sends.", url, headerName, got)
@@ -273,19 +293,25 @@ func TestAnAliasNameRedirectsToThePrimaryName(t *testing.T) {
 }
 
 func TestANameThatAFlagStatesInCapitalsTakesItsRequests(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
+
 	served.aliasNames = namesOf("WWW.Example.Org,,Example.NET")
 	for _, url := range []string{"https://www.example.org/", "https://Example.Net/a"} {
 		if response := responseOf(served, http.MethodGet, url, nil); response.StatusCode != http.StatusMovedPermanently {
 			t.Errorf("%s responded with %d and must respond with 301.", url, response.StatusCode)
 		}
 	}
+
 	if len(served.aliasNames) != 2 {
 		t.Errorf("The list holds the names %q and must hold two.", served.aliasNames)
 	}
 }
 
 func TestAnUnknownNameGetsTheStatus421(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	for _, url := range []string{"https://unknown.example/", "https://203.0.113.7/", "https://example.org.evil.example/plain.txt"} {
 		if response := responseOf(served, http.MethodGet, url, nil); response.StatusCode != http.StatusMisdirectedRequest {
@@ -295,6 +321,8 @@ func TestAnUnknownNameGetsTheStatus421(t *testing.T) {
 }
 
 func TestPort80RespondsToAPendingChallengeAndRedirectsTheRest(t *testing.T) {
+	t.Parallel()
+
 	pending := &pendingChallenges{keyAuthorizations: map[string]string{}}
 	redirected := func(url, location string) {
 		t.Helper()
@@ -321,6 +349,8 @@ func TestPort80RespondsToAPendingChallengeAndRedirectsTheRest(t *testing.T) {
 }
 
 func TestAProxiedNameReachesTheUnixSocket(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	socket := filepath.Join(t.TempDir(), "backend")
 	listener, err := net.Listen("unix", socket)
@@ -334,6 +364,7 @@ func TestAProxiedNameReachesTheUnixSocket(t *testing.T) {
 	if got := body(t, response); response.StatusCode != http.StatusOK || got != "GET mta-sts.example.org /.well-known/mta-sts.txt?a=b https" {
 		t.Errorf("The proxied name responded with %d and %q.", response.StatusCode, got)
 	}
+
 	requireHeaders(t, served.headers, response)
 	backend.Close()
 	if response := responseOf(served, http.MethodGet, "https://mta-sts.example.org/", nil); response.StatusCode != http.StatusBadGateway {
@@ -344,6 +375,8 @@ func TestAProxiedNameReachesTheUnixSocket(t *testing.T) {
 }
 
 func TestTheServerOffersHTTP11Alone(t *testing.T) {
+	t.Parallel()
+
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -357,6 +390,7 @@ func TestTheServerOffersHTTP11Alone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	server := newServer(newSites(t))
 	server.TLSConfig = &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		return &tls.Certificate{Certificate: [][]byte{certificate}, PrivateKey: key}, nil
@@ -364,10 +398,12 @@ func TestTheServerOffersHTTP11Alone(t *testing.T) {
 	go server.ServeTLS(listener, "", "")
 	defer server.Close()
 	roots := x509.NewCertPool()
+
 	parsed, err := x509.ParseCertificate(certificate)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	roots.AddCert(parsed)
 	connection, err := tls.Dial("tcp", listener.Addr().String(), &tls.Config{RootCAs: roots, ServerName: "example.org", NextProtos: []string{"h2", "http/1.1"}})
 	if err != nil {
@@ -443,9 +479,12 @@ func TestAListeningSocketIsATCPAddressOrAnInheritedDescriptor(t *testing.T) {
 }
 
 func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
+	t.Parallel()
+
 	served := newSites(t)
 	// The file exceeds what the two sockets of a loopback connection buffer, so the server's writes wait for the client.
 	const size, timeout = 32 << 20, time.Second
+
 	file, err := served.siteDirectory.Create("large.bin")
 	if err != nil {
 		t.Fatal(err)
@@ -457,8 +496,10 @@ func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
 	server := httptest.NewUnstartedServer(nil)
 	server.Config = newServer(served)
 	server.Config.WriteTimeout = timeout
+
 	server.Start()
 	defer server.Close()
+
 	received := func(stall, pause time.Duration) int64 {
 		request, err := http.NewRequest(http.MethodGet, server.URL+"/large.bin", nil)
 		if err != nil {
@@ -471,7 +512,9 @@ func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
 		}
 		defer response.Body.Close()
 		time.Sleep(stall)
+
 		var total int64
+
 		for {
 			time.Sleep(pause)
 			count, err := io.CopyN(io.Discard, response.Body, 1<<20)
@@ -485,6 +528,7 @@ func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
 	if total := received(0, timeout/10); total != size {
 		t.Errorf("A client that kept reading received %d bytes of %d.", total, size)
 	}
+
 	if total := received(3*timeout, 0); total == size {
 		t.Error("A client that read nothing for three times the timeout received the whole file.")
 	}
