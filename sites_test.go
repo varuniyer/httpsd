@@ -15,9 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // siteFiles are the files of the test's site directory with their contents. A precompressed copy holds
@@ -389,35 +390,53 @@ func TestTheServerOffersHTTP11Alone(t *testing.T) {
 }
 
 func TestAListeningSocketIsATCPAddressOrAnInheritedDescriptor(t *testing.T) {
+	t.Parallel()
+
 	for _, refused := range []string{"127.0.0.1", "127.0.0.1:port", "fd/", "fd/x", "fd/-1", "fd/99999"} {
-		if listener, err := listenOrInherit(refused); err == nil {
-			listener.Close()
+		listener, err := listenOrInherit(t.Context(), refused)
+		if err == nil {
+			_ = listener.Close()
+
 			t.Errorf("listenOrInherit accepted %q.", refused)
 		}
 	}
-	listener, err := listenOrInherit("127.0.0.1:0")
+
+	listener, err := listenOrInherit(t.Context(), "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if address := listener.Addr().(*net.TCPAddr); !address.IP.IsLoopback() || address.Port == 0 {
-		t.Errorf("The listener of 127.0.0.1:0 has the address %s.", address)
+
+	address, isTCP := listener.Addr().(*net.TCPAddr)
+	if !isTCP || !address.IP.IsLoopback() || address.Port == 0 {
+		t.Errorf("The listener of 127.0.0.1:0 has the address %s.", listener.Addr())
 	}
-	file, err := listener.(*net.TCPListener).File()
+
+	tcpListener, isTCP := listener.(*net.TCPListener)
+	if !isTCP {
+		t.Fatalf("The listener of 127.0.0.1:0 has the type %T.", listener)
+	}
+
+	file, err := tcpListener.File()
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener.Close()
+
+	_ = listener.Close()
 	// listenOrInherit closes the descriptor that it is given, so it gets a duplicate of the file's.
-	duplicate, err := syscall.Dup(int(file.Fd()))
-	file.Close()
+	duplicate, err := unix.Dup(int(file.Fd()))
+	_ = file.Close()
+
 	if err != nil {
 		t.Fatal(err)
 	}
-	taken, err := listenOrInherit("fd/" + strconv.Itoa(duplicate))
+
+	taken, err := listenOrInherit(t.Context(), "fd/"+strconv.Itoa(duplicate))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer taken.Close()
+
+	defer func() { _ = taken.Close() }()
+
 	if taken.Addr().String() != listener.Addr().String() {
 		t.Errorf("The inherited listener has the address %s.", taken.Addr())
 	}
