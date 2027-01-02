@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -521,22 +522,32 @@ func TestTheServerOffersHTTP11Alone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"example.org"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), DNSNames: []string{exampleName},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+	}
+
 	certificate, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	server := newServer(newSites(t))
+
 	server.TLSConfig = &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		return &tls.Certificate{Certificate: [][]byte{certificate}, PrivateKey: key}, nil
 	}}
-	go server.ServeTLS(listener, "", "")
-	defer server.Close()
+
+	go func() { _ = server.ServeTLS(listener, "", "") }()
+
+	defer func() { _ = server.Close() }()
+
 	roots := x509.NewCertPool()
 
 	parsed, err := x509.ParseCertificate(certificate)
@@ -545,18 +556,49 @@ func TestTheServerOffersHTTP11Alone(t *testing.T) {
 	}
 
 	roots.AddCert(parsed)
-	connection, err := tls.Dial("tcp", listener.Addr().String(), &tls.Config{RootCAs: roots, ServerName: "example.org", NextProtos: []string{"h2", "http/1.1"}})
+
+	// handshake returns the protocol that the server chooses for a client that offers the protocols.
+	handshake := func(protocols ...string) (string, error) {
+		plain, dialErr := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
+		if dialErr != nil {
+			return "", fmt.Errorf("connect to the server: %w", dialErr)
+		}
+
+		connection := tls.Client(plain, &tls.Config{RootCAs: roots, ServerName: exampleName, NextProtos: protocols})
+
+		defer func() { _ = connection.Close() }()
+
+		handshakeErr := connection.HandshakeContext(t.Context())
+		if handshakeErr != nil {
+			return "", fmt.Errorf("handshake with the server: %w", handshakeErr)
+		}
+
+		return connection.ConnectionState().NegotiatedProtocol, nil
+	}
+
+	chosen, err := handshake("h2", "http/1.1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := connection.ConnectionState().NegotiatedProtocol; got != "http/1.1" {
-		t.Errorf("The server chose the protocol %q for a client that offers h2 and http/1.1.", got)
+
+	if chosen != "http/1.1" {
+		t.Errorf("The server chose the protocol %q for a client that offers h2 and http/1.1.", chosen)
 	}
-	connection.Close()
-	if connection, err := tls.Dial("tcp", listener.Addr().String(), &tls.Config{RootCAs: roots, ServerName: "example.org", NextProtos: []string{"h2"}}); err == nil {
-		t.Errorf("The server chose the protocol %q for a client that offers h2 alone, and must refuse the handshake.", connection.ConnectionState().NegotiatedProtocol)
+
+	chosen, err = handshake("h2")
+	if err == nil {
+		t.Errorf("The server chose the protocol %q for a client that offers h2 alone, and must refuse the handshake.", chosen)
 	}
-	response, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "example.org"}, ForceAttemptHTTP2: true}}).Get("https://" + listener.Addr().String() + "/plain.txt")
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodGet, "https://"+listener.Addr().String()+plainPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response, err := (&http.Client{Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: exampleName}, ForceAttemptHTTP2: true,
+	}}).Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -630,10 +672,14 @@ func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Truncate(size); err != nil {
+
+	err = file.Truncate(size)
+	if err != nil {
 		t.Fatal(err)
 	}
-	file.Close()
+
+	_ = file.Close()
+
 	server := httptest.NewUnstartedServer(nil)
 	server.Config = newServer(served)
 	server.Config.WriteTimeout = timeout
@@ -642,25 +688,31 @@ func TestAFileLastsPastTheWriteTimeoutWhileItsClientReads(t *testing.T) {
 	defer server.Close()
 
 	received := func(stall, pause time.Duration) int64 {
-		request, err := http.NewRequest(http.MethodGet, server.URL+"/large.bin", nil)
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/large.bin", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		request.Host = "example.org"
+
+		request.Host = exampleName
+
 		response, err := server.Client().Do(request)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer response.Body.Close()
+
+		defer func() { _ = response.Body.Close() }()
+
 		time.Sleep(stall)
 
 		var total int64
 
 		for {
 			time.Sleep(pause)
-			count, err := io.CopyN(io.Discard, response.Body, 1<<20)
+
+			count, copyErr := io.CopyN(io.Discard, response.Body, 1<<20)
+
 			total += count
-			if err != nil {
+			if copyErr != nil {
 				return total
 			}
 		}
